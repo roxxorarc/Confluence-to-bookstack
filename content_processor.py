@@ -108,7 +108,12 @@ class ContentProcessor:
         description = ""
         if item_type == DepthLevel.PAGE:
             main_content = soup.select_one("div#main-content")
+            last_modified = soup.find("div", class_="page-metadata")
             if main_content:
+                if last_modified:
+                    date_text = last_modified.get_text(strip=False)
+                    date_html = f'<p style="font-size:0.9em;color:#888;">{date_text}</p>'
+                    main_content.insert(0, BeautifulSoup(date_html, "html.parser"))
                 description = self.reconstruct_dom_content(main_content, page_id)
             if page_id:
                 self.process_greybox_attachments(soup, page_id)
@@ -125,12 +130,13 @@ class ContentProcessor:
                 self.process_inline_img(element, page_id)
             elif element.name == "a" and element.get("data-nice-type", "").startswith("PDF"):
                 canvas = self.process_inline_pdf(element, page_id)
-                print(canvas)
             elif element.name == "a" and element.has_attr("href"):
                 href = element["href"]
                 if href.endswith(".html") and not href.startswith(("http://", "https://", "mailto:", "#")):
                     self.process_internal_link(element, href)
-            
+                elif href.startswith("http://") or href.startswith("https://"):
+                    self.process_external_link(element, href)
+                    
             IMPORTANT_ATTRS = frozenset([
                 "id", "style", "href", "src", "title", "colspan", "rowspan"
             ]) 
@@ -164,7 +170,8 @@ class ContentProcessor:
                     content = file.read()
                 soup = BeautifulSoup(content, "html.parser")
                 title = soup.title.get_text(strip=True)
-                element["href"] = title_to_slug(title)
+                title_parts = title.split(":")
+                element["href"] = title_to_slug(title_parts[1].strip())
             else:
                 logger.warning(f"Internal link file not found: {file_path}")
                 self.errors.append((file_path, "File not found for internal link"))
@@ -172,3 +179,13 @@ class ContentProcessor:
             logger.error(f"Error processing internal link {href}: {e}")
             self.errors.append((href, str(e)))
             return None
+        
+        
+    def process_external_link(self, element: Tag, href: str):
+        element["href"] = href
+        slug = href.split("/")[-1]
+        if slug:
+            element["href"] = title_to_slug(f"{slug}")
+            logger.debug(f"Processed external link: {element['href']}")
+        else:
+            logger.warning(f"External link has no slug: {href}")

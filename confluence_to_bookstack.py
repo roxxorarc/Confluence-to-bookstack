@@ -195,7 +195,11 @@ class ConfluenceToBookstack:
         match item["type"]:
             case DepthLevel.SHELF:
                 shelf_id = self.add_item(DepthLevel.SHELF, "/shelves", item)
+                book_id = self.add_item(DepthLevel.BOOK, "/books", item, {"shelf_id": shelf_id})
+                page_id = self.add_item(DepthLevel.PAGE, "/pages", item, {"book_id": book_id})
                 self._add_shelf(item, shelf_id)
+                self._add_book(item, shelf_id, book_id)
+                self._add_page(item, page_id)
 
             case DepthLevel.BOOK:
                 book_id = self.add_item(DepthLevel.BOOK, "/books", item)
@@ -250,8 +254,9 @@ class ConfluenceToBookstack:
 
     def generate_payload(self, item: Dict, item_type: DepthLevel, additional_data: Dict = None, page_id: Optional[str] = None) -> Dict:
         title, description = self.content_processor.extract_content_from_file(item["href"], item_type, page_id)
+        title_parts = title.split(':')
         base_payload = {
-            "name": title,
+            "name": title_parts[1].strip(),
             "tags": [
                 {"name": "Source", "value": "Confluence"},
                 {"name": "Type", "value": str(item_type)},
