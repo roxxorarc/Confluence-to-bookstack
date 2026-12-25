@@ -39,29 +39,11 @@ class ConfluenceToBookstack:
             self.errors += 1
             return None
 
-    def _add_shelf(self, item: Dict, shelf_id):
-        self.created_objects["shelves"][shelf_id] = {
+    def _add(self, kind: str, item: Dict, item_id, **extra):
+        self.created_objects[kind][item_id] = {
             "title": item["title"],
-            "id": shelf_id,
-        }
-
-    def _add_book(self, item: Dict, shelf_id, book_id):
-        self.created_objects["books"][book_id] = {
-            "title": item["title"],
-            "id": book_id,
-            "shelf_id": shelf_id,
-        }
-
-    def _add_chapter(self, item: Dict, chapter_id):
-        self.created_objects["chapters"][chapter_id] = {
-            "title": item["title"],
-            "id": chapter_id,
-        }
-
-    def _add_page(self, item: Dict, page_id):
-        self.created_objects["pages"][page_id] = {
-            "title": item["title"],
-            "id": page_id,
+            "id": item_id,
+            **extra,
         }
 
     def run(self):
@@ -168,16 +150,12 @@ class ConfluenceToBookstack:
         logger.info(f"Found index.html at {index_file}")
         parsed_data = self.parse_index_html(index_file)
         if parsed_data and "hierarchy" in parsed_data:
-            self.process_data(parsed_data)
+            for item in parsed_data["hierarchy"]:
+                self.process_item(item)
         else:
             logger.warning("No hierarchy found in the index.html file.")
 
-    def process_data(self, data: Dict):
-        for item in data.get("hierarchy", []):
-            self.process_item(item)
-
     def print_report(self, clear: bool = False):
-        """Prints a summary report of the migration process"""
         if clear:
             logger.info(f"Shelves cleared: {self.deleted_objects['shelf']}")
             logger.info(f"Books cleared: {self.deleted_objects['book']}")
@@ -197,29 +175,28 @@ class ConfluenceToBookstack:
                 shelf_id = self.add_item(DepthLevel.SHELF, "/shelves", item)
                 book_id = self.add_item(DepthLevel.BOOK, "/books", item, {"shelf_id": shelf_id})
                 page_id = self.add_item(DepthLevel.PAGE, "/pages", item, {"book_id": book_id})
-                self._add_shelf(item, shelf_id)
-                self._add_book(item, shelf_id, book_id)
-                self._add_page(item, page_id)
+                self._add("shelves", item, shelf_id)
+                self._add("books", item, book_id, shelf_id=shelf_id)
+                self._add("pages", item, page_id)
 
             case DepthLevel.BOOK:
                 book_id = self.add_item(DepthLevel.BOOK, "/books", item)
                 page_id = self.add_item(DepthLevel.PAGE, "/pages", item, {"book_id": book_id})
-                self._add_book(item, shelf_id, book_id)
-                self._add_page(item, page_id)
+                self._add("books", item, book_id, shelf_id=shelf_id)
+                self._add("pages", item, page_id)
 
             case DepthLevel.CHAPTER:
                 if item.get("children") == []:
-                    # relevant to create chapter then page ?
                     page_id = self.add_item(DepthLevel.PAGE, "/pages", item, {"book_id": book_id})
                 else:
                     chapter_id = self.add_item(DepthLevel.CHAPTER, "/chapters", item, {"book_id": book_id})
                     page_id = self.add_item(DepthLevel.PAGE, "/pages", item, {"book_id": book_id, "chapter_id": chapter_id})
-                    self._add_chapter(item, chapter_id)
-                self._add_page(item, page_id)
+                    self._add("chapters", item, chapter_id)
+                self._add("pages", item, page_id)
                     
             case DepthLevel.PAGE:
                 page_id = self.add_item(DepthLevel.PAGE, "/pages", item, {"book_id": book_id, "chapter_id": chapter_id})
-                self._add_page(item, page_id)
+                self._add("pages", item, page_id)
 
             case _:
                 logger.warning(f"Unknown type for item: {item['title']}")
@@ -233,7 +210,6 @@ class ConfluenceToBookstack:
         success, response = self.api_client.request("POST", endpoint, payload)
         if success:
             item_id = response.get("id")
-            # logger.info(f"{str(type)} created: '{title}' (ID: {item_id})")
         else:
             logger.error(f"Failed to create {str(type)} '{title}': {response}")
             self.errors += 1

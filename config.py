@@ -1,4 +1,3 @@
-from typing import Optional
 from dotenv import dotenv_values
 from pydantic import BaseModel
 import argparse
@@ -9,7 +8,7 @@ class Config(BaseModel):
         extra = "allow"
 
     @classmethod
-    def load(cls, args: Optional[argparse.Namespace] = None):
+    def load(cls, args: argparse.Namespace):
         env_values = dotenv_values(".env")
         config_data = env_values.copy()
         cli_overrides = {

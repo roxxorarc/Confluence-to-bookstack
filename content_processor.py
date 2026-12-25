@@ -146,14 +146,9 @@ class ContentProcessor:
                 if element.has_attr(attr):
                     new_elem[attr] = element[attr]  
             for child in element.contents:
-                if hasattr(child, "name"):
-                    rebuilt_child = self.reconstruct_dom_content(child, page_id)
-                    if rebuilt_child:
-                        new_elem.append(BeautifulSoup(rebuilt_child, "html.parser"))
-                else:
-                    text_content = str(child).strip()
-                    if text_content:
-                        new_elem.append(text_content)
+                rebuilt_child = self.reconstruct_dom_content(child, page_id)
+                if rebuilt_child:
+                    new_elem.append(BeautifulSoup(rebuilt_child, "html.parser"))
             if canvas:
                 new_elem.append(canvas)
             return str(new_elem)
@@ -178,11 +173,9 @@ class ContentProcessor:
         except Exception as e:
             logger.error(f"Error processing internal link {href}: {e}")
             self.errors.append((href, str(e)))
-            return None
         
         
     def process_external_link(self, element: Tag, href: str):
-        element["href"] = href
         slug = href.split("/")[-1]
         if slug:
             element["href"] = title_to_slug(f"{slug}")
